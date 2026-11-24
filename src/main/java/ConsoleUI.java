@@ -7,6 +7,11 @@ import java.util.List;
 import java.util.Scanner;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import model.FileResult;
+import model.SearchCriteria;
+import model.SearchStats;
+import service.SearchService;
+import service.ConcurrentSearchService;
 
 public class ConsoleUI {
 
@@ -253,15 +258,15 @@ public class ConsoleUI {
                 ? Long.MAX_VALUE
                 : maxSizeMB * 1024L * 1024L;
 
+
         // Create search criteria
-        SearchCriteria criteria = new SearchCriteria(
-                name,
-                extension,
-                minSize,
-                maxSize,
-                Collections.singletonList(searchPath),
-                searchPath.toString()
-        );
+        SearchCriteria criteria = new SearchCriteria();
+
+        criteria.setKeyword(name);
+        criteria.setExtension(extension);
+        criteria.setMinSize(minSize);
+        criteria.setMaxSize(maxSize);
+        criteria.addRoot(searchPath.toFile());
 
         // Search configuration preview
         showSearchConfiguration(name, extension, searchPath,
@@ -291,22 +296,16 @@ public class ConsoleUI {
 
         List<FileResult> results;
 
-        stats.start();
-
         try {
-            results = searchService.search(criteria, stats);
+        results = searchService.search(criteria, stats);
 
-            if (results == null) {
+        if (results == null) {
                 results = Collections.emptyList();
-            }
+        }
 
         } catch (Exception e) {
-            stats.stop();
-            error("Search failed: " + e.getMessage());
-            return;
-
-        } finally {
-            stats.stop();
+        error("Search failed: " + e.getMessage());
+        return;
         }
 
         success("Search completed successfully.");
@@ -323,7 +322,7 @@ public class ConsoleUI {
                 historyService.save(
                         criteria,
                         results.size(),
-                        stats.getSeconds());
+                        stats.getTimeTaken() / 1000.0);
 
                 success("Search saved to history.");
 
@@ -412,29 +411,29 @@ public class ConsoleUI {
 
         for (FileResult file : results) {
 
-            System.out.println(color(
-                    "  [" + count + "] " + file.getName(),
-                    BRIGHT_CYAN + BOLD));
+        System.out.println(color(
+                "  [" + count + "] " + file.getFileName(),
+                BRIGHT_CYAN + BOLD));
 
-            System.out.println(color(
-                    "      Path     : " + file.getPath(),
-                    GRAY));
+        System.out.println(color(
+                "      Path     : " + file.getFilePath(),
+                GRAY));
 
-            System.out.println(color(
-                    "      Size     : " + formatSize(file.getSize()),
-                    WHITE));
+        System.out.println(color(
+                "      Size     : " + formatSize(file.getFileSize()),
+                WHITE));
 
-            String date = new SimpleDateFormat(
-                    "dd MMM yyyy, hh:mm a")
-                    .format(new Date(file.getLastModified()));
+        String date = new SimpleDateFormat(
+                "dd MMM yyyy, hh:mm a")
+                .format(new Date(file.getLastModified()));
 
-            System.out.println(color(
-                    "      Modified : " + date,
-                    GRAY));
+        System.out.println(color(
+                "      Modified : " + date,
+                GRAY));
 
-            System.out.println();
+        System.out.println();
 
-            count++;
+        count++;
         }
     }
 
@@ -445,31 +444,31 @@ public class ConsoleUI {
 
         System.out.println(color(
                 "  Files scanned       : ", GRAY) +
-                color(String.valueOf(stats.filesScanned.get()), WHITE));
-
-        System.out.println(color(
-                "  Directories scanned : ", GRAY) +
-                color(String.valueOf(stats.dirsScanned.get()), WHITE));
-
-        System.out.println(color(
-                "  Directories skipped : ", GRAY) +
-                color(String.valueOf(stats.dirsSkipped.get()), WHITE));
+                color(String.valueOf(stats.getFilesScanned()), WHITE));
 
         System.out.println(color(
                 "  Matching files      : ", GRAY) +
-                color(String.valueOf(totalFound), GREEN + BOLD));
+                color(String.valueOf(stats.getFilesMatched()), GREEN + BOLD));
+
+        System.out.println(color(
+                "  Errors encountered  : ", GRAY) +
+                color(String.valueOf(stats.getErrors()), WHITE));
+
+        int threadsUsed = searchService instanceof ConcurrentSearchService
+                ? ((ConcurrentSearchService) searchService).getThreadCount()
+                : 0;
 
         System.out.println(color(
                 "  Threads used        : ", GRAY) +
-                color(String.valueOf(stats.getThreadsUsed()), WHITE));
+                color(String.valueOf(threadsUsed), WHITE));
 
         System.out.println(color(
                 "  Execution time      : ", GRAY) +
-                color(String.format("%.3f seconds", stats.getSeconds()),
-                        BRIGHT_CYAN));
+                color(String.format("%.3f seconds",
+                        stats.getTimeTaken() / 1000.0), BRIGHT_CYAN));
 
         line();
-    }
+        }
 
     // ---------- SEARCH HISTORY ----------
     private void viewHistory() {
